@@ -1,4 +1,4 @@
-# SE AI Chatbot Local 3.9.2.4
+# SE AI Chatbot Local 3.9.2.5 — inovace
 
 První pracovní verze obsahuje funkce původního plánu Pro. Jejich dostupnost řídí instalace Joomla. Aktivační a aktualizační služby SE24MEDIA jsou odpojené. Původní oznámení o autorství a licence GPL zůstávají součástí balíčku.
 
@@ -10,6 +10,10 @@ První pracovní verze obsahuje funkce původního plánu Pro. Jejich dostupnost
 4. Zapni chat a pro plovoucí widget vyber stránky, kde se má zobrazit. Otevři vybranou stránku a polož zkušební dotaz. Ve znalostní bázi můžeš vytvořit více zdrojů a v nastavení upravit systémový prompt.
 
 Balíček má stejná identifikační jména rozšíření jako původní verze. Aktualizaci nainstaluj přes existující komponentu na kopii stávajícího webu a porovnej individuální konfiguraci s výchozím stavem. Při přechodu z originálu se odpojí dříve uložený aktualizační zdroj SE24MEDIA.
+
+## Zkouška reindexace 3.9.2.5
+
+Na testovací kopii vyber už zaindexovaný zdroj **Joomla Articles**, **VirtueMart** nebo **Website URL**. Spusť reindexaci a během zpracování zkontroluj, že chat stále nachází dříve uložený obsah. Po úspěchu ověř, že se zobrazí nový obsah a aktuální počty stran a úryvků. U URL zdroje při dočasné chybě načítání ověř zachování dříve úspěšně zaindexovaného obsahu a času poslední úspěšné indexace.
 
 ## Změny ve verzi 3.9.2.4
 

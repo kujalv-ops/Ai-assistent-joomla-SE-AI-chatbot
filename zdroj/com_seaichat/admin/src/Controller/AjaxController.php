@@ -787,25 +787,33 @@ class AjaxController extends BaseController
      * AJAX: index a source in small steps, so no single request runs long
      * enough to hit a gateway timeout. The browser drives the steps:
      *
-     *   step=start   id | all_articles=1          -> { id, total }
-     *   step=run     id, cursor                   -> { cursor, scanned, done }
-     *   step=finish  id, chunk_boundary, page_boundary -> { done, pages, chunks, ... }
-     *   step=abort   id, message                  -> {}
+     * Each request carries the same run_id, including retries.
+     *   step=start   id | all_articles=1  -> { id, total }
+     *   step=run     id, cursor           -> { cursor, scanned, done }
+     *   step=finish  id                   -> { done, pages, chunks }
+     *   step=abort   id, message          -> {}
      *
      * The previous index stays live until "finish" completes.
      */
     public function indexbatch(): void
     {
-        if (!$this->validateToken()) return;
+        if (!$this->validateToken() || !$this->requirePermission('core.edit')) return;
 
         $input  = Factory::getApplication()->getInput();
         $step   = (string) $input->post->getCmd('step', '');
         $id     = (int) $input->post->getInt('id', 0);
+        $runId  = $input->post->getRaw('run_id', '');
         $helper = \SolarEclipse\Component\SeAiChat\Administrator\Helper\KbCrawlerHelper::class;
+
+        if (!is_string($runId) || !preg_match('/\A[0-9a-f]{32}\z/', $runId)) {
+            $this->sendJson(['success' => false, 'error' => 'Invalid indexing run ID. Reload the page and try again.']);
+            return;
+        }
 
         try {
             if ($step === 'start' && $id <= 0 && (int) $input->post->getInt('all_articles', 0) === 1) {
                 $id = $this->ensureAllArticlesSource();
+                if ($id === null) return;
             }
 
             if ($id <= 0) {
@@ -815,12 +823,12 @@ class AjaxController extends BaseController
 
             switch ($step) {
                 case 'start':
-                    $r = $helper::batchStart($id);
+                    $r = $helper::batchStart($id, $runId);
                     $this->sendJson(['success' => true, 'id' => $id, 'total' => (int) $r['total'], 'type' => $r['type']]);
                     return;
 
                 case 'run':
-                    $r = $helper::batchRun($id, max(0, (int) $input->post->getInt('cursor', 0)));
+                    $r = $helper::batchRun($id, $runId, max(0, (int) $input->post->getInt('cursor', 0)));
                     $this->sendJson([
                         'success' => true,
                         'cursor'  => (int) $r['cursor'],
@@ -830,24 +838,18 @@ class AjaxController extends BaseController
                     return;
 
                 case 'finish':
-                    $r = $helper::batchFinish(
-                        $id,
-                        max(0, (int) $input->post->getInt('chunk_boundary', 0)),
-                        max(0, (int) $input->post->getInt('page_boundary', 0))
-                    );
+                    $r = $helper::batchFinish($id, $runId);
                     $this->sendJson([
-                        'success'        => true,
-                        'done'           => (bool) $r['done'],
-                        'chunk_boundary' => (int) $r['chunk_boundary'],
-                        'page_boundary'  => (int) $r['page_boundary'],
-                        'pages'          => (int) $r['pages'],
-                        'chunks'         => (int) $r['chunks'],
+                        'success' => true,
+                        'done'    => (bool) $r['done'],
+                        'pages'   => (int) $r['pages'],
+                        'chunks'  => (int) $r['chunks'],
                     ]);
                     return;
 
                 case 'abort':
                     $message = mb_substr(trim((string) $input->post->getString('message', '')), 0, 500, 'UTF-8');
-                    $helper::batchAbort($id, $message);
+                    $helper::batchAbort($id, $runId, $message);
                     $this->sendJson(['success' => true]);
                     return;
 
@@ -915,7 +917,7 @@ class AjaxController extends BaseController
     /**
      * Id of the auto-created "All Joomla Articles" source, creating it if needed.
      */
-    private function ensureAllArticlesSource(): int
+    private function ensureAllArticlesSource(): ?int
     {
         $db = Factory::getContainer()->get('DatabaseDriver');
 
@@ -930,6 +932,7 @@ class AjaxController extends BaseController
         if ($existingId > 0) {
             return $existingId;
         }
+        if (!$this->requirePermission('core.create')) return null;
 
         $source = new \stdClass();
         $source->title        = 'All Joomla Articles';

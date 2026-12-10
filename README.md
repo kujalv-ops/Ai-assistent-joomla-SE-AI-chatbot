@@ -2,7 +2,7 @@
 
 SE AI Chatbot Local je komunitní úprava rozšíření SE AI Chatbot pro Joomla 5 a 6. Přidává chat na web, umožňuje odpovídat ze znalostní báze a podporuje OpenAI i poskytovatele s rozhraním kompatibilním s OpenAI.
 
-Aktuální verze je **3.9.2.4** a vychází ze **SE AI Chatbot 3.9.2** od SE Extensions (SE24MEDIA). Přidává vybrané překlady administrace z verze 3.10.1 a český překlad editoru akčních tlačítek. Projekt je vyvíjený nezávisle na původním výrobci.
+Pracovní verze **3.9.2.5** na větvi `inovace` vychází ze **SE AI Chatbot 3.9.2** od SE Extensions (SE24MEDIA). Přidává odolnější přepnutí indexu u Joomla článků, VirtueMartu a zdrojů typu Website URL. Projekt je vyvíjený nezávisle na původním výrobci.
 
 ## Sestavení a instalace
 

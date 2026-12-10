@@ -153,11 +153,13 @@ $statusColors = [
 
             function runIndex(opts) {
                 if (running) return;
+                var runId = Array.from(window.crypto.getRandomValues(new Uint8Array(16)), function (byte) {
+                    return byte.toString(16).padStart(2, '0');
+                }).join('');
                 running = true;
 
                 var sourceId = opts.id || 0;
                 var total    = 0;
-                var scanned  = 0;
                 var publishing = false;
 
                 bar.classList.remove('se-animating');
@@ -172,25 +174,21 @@ $statusColors = [
                 modal.style.display = 'flex';
 
                 function step(cursor) {
-                    return postRetry({ step: 'run', id: sourceId, cursor: cursor }).then(function (d) {
-                        scanned += d.scanned;
-                        var shown = total > 0 ? Math.min(scanned, total) : scanned;
+                    return postRetry({ step: 'run', id: sourceId, run_id: runId, cursor: cursor }).then(function (d) {
+                        var shown = total > 0 ? Math.min(d.scanned, total) : d.scanned;
                         bar.style.width = (total > 0 ? Math.min(95, Math.round(shown / total * 95)) : 50) + '%';
                         msg.textContent = shown + (total > 0 ? ' of ' + total : '') + ' items processed…';
                         return d.done ? null : step(d.cursor);
                     });
                 }
 
-                function finish(chunkBoundary, pageBoundary) {
+                function finish() {
                     publishing = true;
                     msg.textContent = 'Publishing the new index…';
-                    return postRetry({ step: 'finish', id: sourceId, chunk_boundary: chunkBoundary, page_boundary: pageBoundary })
-                        .then(function (d) {
-                            return d.done ? d : finish(d.chunk_boundary, d.page_boundary);
-                        });
+                    return postRetry({ step: 'finish', id: sourceId, run_id: runId });
                 }
 
-                var startParams = { step: 'start' };
+                var startParams = { step: 'start', run_id: runId };
                 if (opts.allArticles) { startParams.all_articles = 1; } else { startParams.id = sourceId; }
 
                 postRetry(startParams)
@@ -200,7 +198,7 @@ $statusColors = [
                         msg.textContent = '0 of ' + total + ' items processed…';
                         return step(0);
                     })
-                    .then(function () { return finish(0, 0); })
+                    .then(finish)
                     .then(function (d) {
                         running = false;
                         bar.style.width = '100%';
@@ -214,20 +212,19 @@ $statusColors = [
                     })
                     .catch(function (err) {
                         var text = (err && err.message) || 'Unknown error.';
-                        // Best effort: discard the unfinished run and record why.
-                        // Not while publishing: by then the new rows are being
-                        // made live, and running the index again completes it.
+                        // Only discard the run before publication begins. A lost
+                        // publication response could have followed a commit.
                         if (sourceId && !publishing) {
-                            post({ step: 'abort', id: sourceId, message: text }).catch(function () {});
+                            post({ step: 'abort', id: sourceId, run_id: runId, message: text }).catch(function () {});
                         }
                         running = false;
                         bar.style.width = '100%';
                         bar.style.background = 'linear-gradient(90deg, #ef4444, #dc2626)';
                         icon.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
                         icon.style.color = '#ef4444';
-                        title.textContent = 'Indexing Failed';
+                        title.textContent = publishing ? 'Publication Not Confirmed' : 'Indexing Failed';
                         msg.textContent = publishing
-                            ? text + ' The new index was only partly published — run the index again to complete it.'
+                            ? text + ' The server may have published the index. Reload this page to check the source status.'
                             : text + ' The previous index was left unchanged.';
                         closeBtn.style.display = 'inline-block';
                     });

@@ -8,7 +8,7 @@
     <license>GNU General Public License version 2 or later</license>
     <authorEmail>support@se-extensions.com</authorEmail>
     <authorUrl>https://www.se-extensions.com</authorUrl>
-    <version>3.9.2.4</version>
+    <version>3.9.2.5</version>
     <description>COM_SEAICHAT_DESCRIPTION</description>
     <namespace path="src">SolarEclipse\Component\SeAiChat</namespace>
     <scriptfile>script.php</scriptfile>

@@ -7,6 +7,7 @@
  * @copyright   (C) 2026 SE Extensions
  * Modified 2026-12-03 for SE AI Chatbot Local.
  * Modified 2026-12-10 to preserve existing settings during upgrades.
+ * Modified 2026-12-10 to add persistent reindex progress.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
 
@@ -438,6 +439,13 @@ class Com_seaichatInstallerScript
                 $db->execute();
             }
         } catch (\Exception $e) {}
+
+        // Existing installations keep their current index and gain an empty run state.
+        $columns = $db->getTableColumns('#__seaichat_kb_sources');
+        if (!isset($columns['reindex_run'])) {
+            $db->setQuery("ALTER TABLE `#__seaichat_kb_sources` ADD COLUMN `reindex_run` text NULL DEFAULT NULL");
+            $db->execute();
+        }
 
         // Create Call to Actions table (v2.1+)
         // Add access column for KB source visibility control (v2.1.1+)

@@ -7,6 +7,7 @@
  *
  * @copyright   (C) 2026 SE Extensions
  * Modified 2026-12-03 for SE AI Chatbot Local.
+ * Modified 2026-12-10 for transactional reindex publication.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
 
@@ -112,142 +113,133 @@ class KbCrawlerHelper
      */
     public static function crawlSource(int $sourceId): array
     {
-        $db = Factory::getContainer()->get('DatabaseDriver');
+        return self::withSourceIndexLock($sourceId, static function ($db) use ($sourceId): array {
+            $query = $db->getQuery(true)
+                ->select('*')
+                ->from($db->quoteName('#__seaichat_kb_sources'))
+                ->where($db->quoteName('id') . ' = :id')
+                ->bind(':id', $sourceId, ParameterType::INTEGER);
+            $db->setQuery($query);
+            $source = $db->loadObject();
 
-        // Get source
-        $query = $db->getQuery(true)
-            ->select('*')
-            ->from($db->quoteName('#__seaichat_kb_sources'))
-            ->where($db->quoteName('id') . ' = :id')
-            ->bind(':id', $sourceId, ParameterType::INTEGER);
-        $db->setQuery($query);
-        $source = $db->loadObject();
+            if (!$source || $source->source_type !== 'url') {
+                throw new \RuntimeException('Website URL source not found.');
+            }
 
-        if (!$source) {
-            throw new \RuntimeException('Source not found.');
-        }
+            $signature = self::indexSourceSignature($source);
+            $update = new \stdClass();
+            $update->id = $sourceId;
+            $update->crawl_status = 'crawling';
+            $db->updateObject('#__seaichat_kb_sources', $update, 'id');
 
-        // Update status to crawling
-        $update = new \stdClass();
-        $update->id = $sourceId;
-        $update->crawl_status = 'crawling';
-        $db->updateObject('#__seaichat_kb_sources', $update, 'id');
+            try {
+                $shadowId = -$sourceId;
+                self::clearSourceRows($db, $shadowId);
+                $baseUrl = rtrim($source->url, '/');
+                $crawled = [];
+                $toCrawl = [$baseUrl];
+                $pageCount = 0;
+                $chunkCount = 0;
+                $now = Factory::getDate()->toSql();
 
-        try {
-            // Crawl starting from the base URL
-            $baseUrl = rtrim($source->url, '/');
-            $crawled = [];
-            $toCrawl = [$baseUrl];
-            $pageCount = 0;
-            $chunkCount = 0;
-            $now = Factory::getDate()->toSql();
+                while ($toCrawl !== [] && $pageCount < self::$maxPages && count($crawled) < self::$maxPages * 3) {
+                    $url = array_shift($toCrawl);
+                    $normalised = self::normaliseUrl($url);
+                    if (isset($crawled[$normalised])) {
+                        continue;
+                    }
+                    $crawled[$normalised] = true;
 
-            while (!empty($toCrawl) && $pageCount < self::$maxPages && count($crawled) < self::$maxPages * 3) {
-                $url = array_shift($toCrawl);
-                $normalised = self::normaliseUrl($url);
+                    $html = self::fetchUrl($url);
+                    $text = $html === '' ? '' : self::scrubUtf8(self::extractText($html));
+                    if (strlen(trim($text)) < 50) {
+                        if ($url === $baseUrl) {
+                            throw new \RuntimeException('No public HTML page could be indexed. Check the URL and redirections.');
+                        }
+                        continue;
+                    }
 
-                if (isset($crawled[$normalised])) {
-                    continue;
-                }
-                $crawled[$normalised] = true;
+                    $title = self::scrubUtf8(self::extractTitle($html));
+                    $page = new \stdClass();
+                    $page->source_id = $shadowId;
+                    $page->url = $url;
+                    $page->title = mb_substr($title, 0, 500, 'UTF-8');
+                    $page->content_hash = hash('sha256', $text);
+                    $page->crawled = $now;
+                    $db->insertObject('#__seaichat_kb_pages', $page, 'id');
+                    $pageCount++;
 
-                // Fetch the page
-                $html = self::fetchUrl($url);
-                if (empty($html)) {
-                    continue;
-                }
+                    foreach (self::chunkText($text) as $index => $content) {
+                        $chunk = new \stdClass();
+                        $chunk->source_id = $shadowId;
+                        $chunk->page_id = (int) $page->id;
+                        $chunk->page_title = $page->title;
+                        $chunk->page_url = $url;
+                        $chunk->content = $content;
+                        $chunk->keywords = self::extractKeywords($content . ' ' . $title);
+                        $chunk->chunk_index = $index;
+                        $chunk->token_count = (int) (str_word_count($content) * 1.3);
+                        $chunk->access = 0;
+                        $db->insertObject('#__seaichat_kb_chunks', $chunk);
+                        $chunkCount++;
+                    }
 
-                // Extract text content and title.
-                // fetchUrl() has already converted the page to UTF-8; scrub here
-                // as a final guarantee so one bad byte can't abort the crawl.
-                $title = self::scrubUtf8(self::extractTitle($html));
-                $text = self::scrubUtf8(self::extractText($html));
-
-                if (strlen(trim($text)) < 50) {
-                    continue; // Skip near-empty pages
-                }
-
-                if ($pageCount === 0) {
-                    // A blocked or unreachable starting URL must not empty an existing index.
-                    foreach (['#__seaichat_kb_chunks', '#__seaichat_kb_pages'] as $table) {
-                        $query = $db->getQuery(true)
-                            ->delete($db->quoteName($table))
-                            ->where($db->quoteName('source_id') . ' = :sid')
-                            ->bind(':sid', $sourceId, ParameterType::INTEGER);
-                        $db->setQuery($query)->execute();
+                    foreach (self::extractLinks($html, $baseUrl) as $link) {
+                        $normLink = self::normaliseUrl($link);
+                        if (!isset($crawled[$normLink]) && !in_array($link, $toCrawl, true)) {
+                            $toCrawl[] = $link;
+                        }
                     }
                 }
 
-                // Store the page
-                $page = new \stdClass();
-                $page->source_id = $sourceId;
-                $page->url = $url;
-                $page->title = mb_substr($title, 0, 500, 'UTF-8');
-                $page->content_hash = hash('sha256', $text);
-                $page->crawled = $now;
-                $db->insertObject('#__seaichat_kb_pages', $page, 'id');
-                $pageId = (int) $page->id;
-                $pageCount++;
-
-                // Chunk the text
-                $chunks = self::chunkText($text);
-                foreach ($chunks as $index => $chunkText) {
-                    $keywords = self::extractKeywords($chunkText . ' ' . $title);
-                    $wordCount = str_word_count($chunkText);
-
-                    $chunk = new \stdClass();
-                    $chunk->source_id = $sourceId;
-                    $chunk->page_id = $pageId;
-                    $chunk->page_title = mb_substr($title, 0, 500, 'UTF-8');
-                    $chunk->page_url = $url;
-                    $chunk->content = $chunkText;
-                    $chunk->keywords = $keywords;
-                    $chunk->chunk_index = $index;
-                    $chunk->token_count = (int) ($wordCount * 1.3); // approximate tokens
-                    $chunk->access      = 0;
-                    $db->insertObject('#__seaichat_kb_chunks', $chunk);
-                    $chunkCount++;
+                if ($chunkCount === 0) {
+                    throw new \RuntimeException('No public HTML page could be indexed. Check the URL and redirections.');
                 }
 
-                // Find internal links for further crawling
-                $links = self::extractLinks($html, $baseUrl);
-                foreach ($links as $link) {
-                    $normLink = self::normaliseUrl($link);
-                    if (!isset($crawled[$normLink]) && !in_array($link, $toCrawl)) {
-                        $toCrawl[] = $link;
+                $db->transactionStart();
+                try {
+                    // A long HTTP crawl must not publish after the source was edited or removed.
+                    $db->setQuery('SELECT * FROM ' . $db->quoteName('#__seaichat_kb_sources')
+                        . ' WHERE ' . $db->quoteName('id') . ' = ' . $sourceId . ' FOR UPDATE');
+                    $current = $db->loadObject();
+                    if (!$current || self::indexSourceSignature($current) !== $signature) {
+                        throw new \RuntimeException('Source settings changed during indexing. Start a new run.');
                     }
+                    self::replaceSourceIndexRows($db, $sourceId);
+
+                    $update->crawl_status = 'complete';
+                    $update->last_crawled = $now;
+                    $update->page_count = $pageCount;
+                    $update->chunk_count = $chunkCount;
+                    $update->crawl_error = '';
+                    $update->reindex_run = null;
+                    $db->updateObject('#__seaichat_kb_sources', $update, 'id', true);
+                    $db->transactionCommit();
+                } catch (\Throwable $e) {
+                    try {
+                        $db->transactionRollback();
+                    } catch (\Throwable $rollbackError) {
+                        // The original failure is more useful if the connection was lost.
+                    }
+                    throw $e;
                 }
+
+                return ['pages' => $pageCount, 'chunks' => $chunkCount];
+            } catch (\Throwable $e) {
+                try {
+                    self::clearSourceRows($db, -$sourceId);
+                } catch (\Throwable $cleanupError) {
+                    // The next run clears any remaining staged rows.
+                }
+                self::markSourceError($db, $sourceId, $e->getMessage());
+                throw $e;
             }
-
-            if ($pageCount === 0) {
-                throw new \RuntimeException('No public HTML page could be indexed. Check the URL and redirections.');
-            }
-
-            // Update source status
-            $update = new \stdClass();
-            $update->id = $sourceId;
-            $update->crawl_status = 'complete';
-            $update->last_crawled = $now;
-            $update->page_count = $pageCount;
-            $update->chunk_count = $chunkCount;
-            $update->crawl_error = null;
-            $db->updateObject('#__seaichat_kb_sources', $update, 'id');
-
-            return ['pages' => $pageCount, 'chunks' => $chunkCount];
-
-        } catch (\Exception $e) {
-            $update = new \stdClass();
-            $update->id = $sourceId;
-            $update->crawl_status = 'error';
-            $update->crawl_error = mb_substr($e->getMessage(), 0, 1000, 'UTF-8');
-            $db->updateObject('#__seaichat_kb_sources', $update, 'id');
-
-            throw $e;
-        }
+        });
     }
 
     /**
-     * Fetch a URL and return HTML content.
+     * Fetch public HTML. Skip permanently unavailable or unsupported pages.
+     * Abort a crawl on transient retrieval failures to preserve its live index.
      */
     private static function fetchUrl(string $url): string
     {
@@ -262,6 +254,7 @@ class KbCrawlerHelper
             }
 
             $body = '';
+            $tooLarge = false;
             $options = [
                 CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_PROXY          => '',
@@ -271,8 +264,9 @@ class KbCrawlerHelper
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; SEAiChatBot/3.9)',
                 CURLOPT_HTTPHEADER     => ['Accept: text/html,application/xhtml+xml'],
-                CURLOPT_WRITEFUNCTION  => static function ($handle, string $chunk) use (&$body): int {
+                CURLOPT_WRITEFUNCTION  => static function ($handle, string $chunk) use (&$body, &$tooLarge): int {
                     if (strlen($body) + strlen($chunk) > 4 * 1024 * 1024) {
+                        $tooLarge = true;
                         return 0;
                     }
                     $body .= $chunk;
@@ -290,11 +284,17 @@ class KbCrawlerHelper
 
             $ch = curl_init($url);
             if ($ch === false) {
-                return '';
+                throw new \RuntimeException('Could not initialize an HTML request.');
             }
             try {
-                if (!curl_setopt_array($ch, $options) || curl_exec($ch) === false) {
-                    return '';
+                if (!curl_setopt_array($ch, $options)) {
+                    throw new \RuntimeException('Could not configure an HTML request.');
+                }
+                if (curl_exec($ch) === false) {
+                    if ($tooLarge) {
+                        return '';
+                    }
+                    throw new \RuntimeException('A public HTML page could not be fetched. Retry indexing later.');
                 }
                 $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 $type = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
@@ -307,6 +307,9 @@ class KbCrawlerHelper
                 // Every hop repeats validation and uses a pinned DNS result.
                 $url = $redirect;
                 continue;
+            }
+            if ($code === 408 || $code === 429 || ($code >= 500 && $code < 600)) {
+                throw new \RuntimeException('A public HTML page returned HTTP ' . $code . '. Retry indexing later.');
             }
             if ($code !== 200 || ($type !== '' && !preg_match('~^(?:text/html|application/xhtml\+xml)\b~i', $type))) {
                 return '';
@@ -5592,9 +5595,9 @@ class KbCrawlerHelper
     // outlived the gateway timeout and left a half-built index behind.
     //
     // Now a run is split into steps that each finish in a few seconds:
-    //   batchStart()   count the items, discard leftovers of an abandoned run
+    //   batchStart()   start or recover the requested run
     //   batchRun()     index the next items (repeat until done)
-    //   batchFinish()  publish the new index, then remove the old one
+    //   batchFinish()  replace the live index and record the result atomically
     //
     // While a run is in progress its rows are stored under the NEGATIVE source
     // id. Search joins chunks to sources by id, so those rows are invisible and
@@ -5605,34 +5608,68 @@ class KbCrawlerHelper
     /** Source types that are indexed in batches. */
     public const BATCH_SOURCE_TYPES = ['articles', 'virtuemart'];
 
-    private static function loadBatchSource($db, int $sourceId, string $expectedType = ''): object
+    private const BATCH_IDLE_TIMEOUT = 900;
+
+    private static function withSourceIndexLock(int $sourceId, callable $work): array
     {
-        $query = $db->getQuery(true)
-            ->select('*')
-            ->from($db->quoteName('#__seaichat_kb_sources'))
-            ->where($db->quoteName('id') . ' = ' . (int) $sourceId);
-        $db->setQuery($query);
-        $source = $db->loadObject();
-
-        if (!$source) {
-            throw new \RuntimeException('Source not found.');
+        if ($sourceId < 1) {
+            throw new \InvalidArgumentException('Invalid source ID.');
+        }
+        $db = Factory::getContainer()->get('DatabaseDriver');
+        $database = (string) Factory::getConfig()->get('db', '');
+        $lockName = $db->quote(hash('sha256', 'seaichat_index|' . $database . '|' . $db->getPrefix() . '|' . $sourceId));
+        $db->setQuery('SELECT GET_LOCK(' . $lockName . ', 2)');
+        if ((int) $db->loadResult() !== 1) {
+            throw new \RuntimeException('This source is being indexed. Try again after the current step.');
         }
 
-        $type = (string) ($source->source_type ?? '');
-        if (!in_array($type, self::BATCH_SOURCE_TYPES, true)) {
-            throw new \RuntimeException('This source type cannot be indexed in batches.');
+        try {
+            return $work($db);
+        } finally {
+            try {
+                $db->setQuery('SELECT RELEASE_LOCK(' . $lockName . ')');
+                $db->loadResult();
+            } catch (\Throwable $e) {
+                // A disconnected database session has already released its lock.
+            }
         }
-        if ($expectedType !== '' && $type !== $expectedType) {
-            throw new \RuntimeException('Source is not of type "' . $expectedType . '".');
-        }
-
-        return $source;
     }
 
-    /**
-     * Delete all pages and chunks stored under one source id (pass the
-     * negative id to discard an unfinished run).
-     */
+    private static function withBatchTransaction(int $sourceId, string $runId, callable $work): array
+    {
+        if ($sourceId < 1 || !preg_match('/\A[0-9a-f]{32}\z/', $runId)) {
+            throw new \InvalidArgumentException('Invalid source or indexing run. Reload the Knowledge Base page.');
+        }
+
+        return self::withSourceIndexLock($sourceId, static function ($db) use ($sourceId, $work): array {
+            $db->transactionStart();
+            try {
+                $query = $db->getQuery(true)
+                    ->select('*')
+                    ->from($db->quoteName('#__seaichat_kb_sources'))
+                    ->where($db->quoteName('id') . ' = ' . $sourceId);
+                $db->setQuery((string) $query . ' FOR UPDATE');
+                $source = $db->loadObject();
+
+                if (!$source || !in_array($source->source_type, self::BATCH_SOURCE_TYPES, true)) {
+                    throw new \RuntimeException('This source is unavailable for batch indexing.');
+                }
+
+                $result = $work($db, $source);
+                $db->transactionCommit();
+
+                return $result;
+            } catch (\Throwable $e) {
+                try {
+                    $db->transactionRollback();
+                } catch (\Throwable $rollbackError) {
+                    // Preserve the original error if the database connection was lost.
+                }
+                throw $e;
+            }
+        });
+    }
+
     private static function clearSourceRows($db, int $rowSourceId): void
     {
         foreach (['#__seaichat_kb_chunks', '#__seaichat_kb_pages'] as $table) {
@@ -5642,249 +5679,202 @@ class KbCrawlerHelper
         }
     }
 
-    /**
-     * Begin a batched run.
-     *
-     * @return array ['total' => int items to scan, 'type' => string]
-     */
-    public static function batchStart(int $sourceId, string $expectedType = ''): array
+    /** Replace the live rows with staged rows inside the caller's transaction. */
+    private static function replaceSourceIndexRows($db, int $sourceId): void
     {
-        $db     = Factory::getContainer()->get('DatabaseDriver');
-        $source = self::loadBatchSource($db, $sourceId, $expectedType);
-        $type   = (string) $source->source_type;
-
-        self::clearSourceRows($db, -$sourceId);
-
-        $update               = new \stdClass();
-        $update->id           = $sourceId;
-        $update->crawl_status = 'processing';
-        $update->crawl_error  = '';
-        $db->updateObject('#__seaichat_kb_sources', $update, 'id');
-
-        if ($type === 'virtuemart') {
-            $productCols = array_keys($db->getTableColumns('#__virtuemart_products'));
-            $countQuery  = self::vmProductIdQuery($db, $productCols)->select('COUNT(*)');
-        } else {
-            $countQuery = self::articleBaseQuery($db, $source)->select('COUNT(*)');
+        self::clearSourceRows($db, $sourceId);
+        foreach (['#__seaichat_kb_pages', '#__seaichat_kb_chunks'] as $table) {
+            $column = $db->quoteName('source_id');
+            $db->setQuery('UPDATE ' . $db->quoteName($table) . ' SET ' . $column . ' = ' . $sourceId
+                . ' WHERE ' . $column . ' = ' . (-$sourceId));
+            $db->execute();
         }
-        $db->setQuery($countQuery);
-
-        return ['total' => (int) $db->loadResult(), 'type' => $type];
     }
 
-    /**
-     * Index the next items of a run, for at most about $budgetSeconds.
-     * Each group of $perQuery items is one transaction, so a failure never
-     * leaves a half-written group and the same cursor can simply be retried.
-     *
-     * @return array ['cursor' => int, 'scanned' => int, 'pages' => int, 'chunks' => int, 'done' => bool]
-     */
-    public static function batchRun(int $sourceId, int $cursor, float $budgetSeconds = 8.0, int $perQuery = 100): array
+    private static function indexSourceSignature(object $source): string
     {
-        $db     = Factory::getContainer()->get('DatabaseDriver');
-        $source = self::loadBatchSource($db, $sourceId);
-        $type   = (string) $source->source_type;
-        $shadow = -$sourceId;
-        $start  = microtime(true);
+        $fields = ['source_type', 'title', 'url', 'categories', 'params', 'language', 'access', 'published'];
+        $config = array_intersect_key(get_object_vars($source), array_flip($fields));
 
-        // Never go back over items this run has already written. If a request
-        // timed out on the way back to the browser but still completed here,
-        // the browser retries with its old cursor; resuming from what is
-        // actually stored keeps that retry from indexing the same items twice.
-        // (Page URLs end in the item id: "article://123", "...product_id=123".)
-        try {
-            $idExpr = $type === 'virtuemart'
-                ? 'SUBSTRING_INDEX(' . $db->quoteName('url') . ", '=', -1)"
-                : 'SUBSTRING(' . $db->quoteName('url') . ', 11)';
-            $db->setQuery('SELECT MAX(CAST(' . $idExpr . ' AS UNSIGNED)) FROM ' . $db->quoteName('#__seaichat_kb_pages')
-                . ' WHERE ' . $db->quoteName('source_id') . ' = ' . $shadow);
-            $cursor = max($cursor, (int) $db->loadResult());
-        } catch (\Exception $e) {
-            // keep the cursor the caller sent
-        }
-
-        $out = ['cursor' => $cursor, 'scanned' => 0, 'pages' => 0, 'chunks' => 0, 'done' => false];
-
-        do {
-            $db->transactionStart();
-            try {
-                $r = $type === 'virtuemart'
-                    ? self::vmIndexBatch($db, $source, $shadow, $out['cursor'], $perQuery)
-                    : self::articleIndexBatch($db, $source, $shadow, $out['cursor'], $perQuery);
-                $db->transactionCommit();
-            } catch (\Throwable $e) {
-                try {
-                    $db->transactionRollback();
-                } catch (\Throwable $ignored) {
-                }
-                throw $e;
-            }
-
-            $out['cursor']   = (int) $r['cursor'];
-            $out['scanned'] += (int) $r['scanned'];
-            $out['pages']   += (int) $r['pages'];
-            $out['chunks']  += (int) $r['chunks'];
-
-            if ((int) $r['scanned'] < $perQuery) {
-                $out['done'] = true;
-            }
-        } while (!$out['done'] && (microtime(true) - $start) < $budgetSeconds);
-
-        return $out;
+        return hash('sha256', json_encode($config, JSON_THROW_ON_ERROR));
     }
 
-    /**
-     * Publish the new index and remove the previous one, in slices, for at most
-     * about $budgetSeconds per call. Call again with the returned boundaries
-     * until 'done' is true.
-     *
-     * New rows are made visible first and old rows removed second, so search is
-     * never left without an index; for a moment it may see both.
-     *
-     * @return array ['done' => bool, 'chunk_boundary' => int, 'page_boundary' => int, 'pages' => int, 'chunks' => int]
-     */
-    public static function batchFinish(int $sourceId, int $chunkBoundary = 0, int $pageBoundary = 0, float $budgetSeconds = 8.0): array
+    private static function requireBatchRun(object $source, string $runId): array
     {
-        $db     = Factory::getContainer()->get('DatabaseDriver');
-        $source = self::loadBatchSource($db, $sourceId);
-        $shadow = -$sourceId;
-        $start  = microtime(true);
-        $slice  = 5000;
-        $col    = $db->quoteName('source_id');
-        $idCol  = $db->quoteName('id');
-        $tables = [
-            'chunk' => $db->quoteName('#__seaichat_kb_chunks'),
-            'page'  => $db->quoteName('#__seaichat_kb_pages'),
-        ];
-
-        // First call: every row of the previous index has a lower id than the
-        // first row written by this run. Remember that boundary.
-        if ($chunkBoundary <= 0 || $pageBoundary <= 0) {
-            $bounds = [];
-            foreach ($tables as $key => $table) {
-                $db->setQuery('SELECT MIN(' . $idCol . ') FROM ' . $table . ' WHERE ' . $col . ' = ' . $shadow);
-                $min = (int) $db->loadResult();
-                if ($min <= 0) {
-                    // Nothing new was written: everything stored so far is old.
-                    $db->setQuery('SELECT COALESCE(MAX(' . $idCol . '), 0) + 1 FROM ' . $table);
-                    $min = (int) $db->loadResult();
-                }
-                $bounds[$key] = $min;
-            }
-            $chunkBoundary = $bounds['chunk'];
-            $pageBoundary  = $bounds['page'];
+        $run = json_decode((string) ($source->reindex_run ?? ''), true);
+        if (($run['id'] ?? '') !== $runId || ($run['state'] ?? '') === 'aborted') {
+            throw new \RuntimeException('This indexing run is no longer active. Start a new run.');
         }
-
-        $limits = ['chunk' => $chunkBoundary, 'page' => $pageBoundary];
-        $done   = false;
-
-        while (true) {
-            $moved = 0;
-            foreach ($tables as $table) {
-                $db->setQuery('UPDATE ' . $table . ' SET ' . $col . ' = ' . $sourceId
-                    . ' WHERE ' . $col . ' = ' . $shadow . ' LIMIT ' . $slice);
-                $db->execute();
-                $moved += (int) $db->getAffectedRows();
+        if ($run['state'] !== 'complete') {
+            if ($run['updated'] < time() - self::BATCH_IDLE_TIMEOUT) {
+                throw new \RuntimeException('This indexing run expired. Start a new run.');
             }
-
-            if ($moved === 0) {
-                $removed = 0;
-                foreach ($tables as $key => $table) {
-                    $db->setQuery('DELETE FROM ' . $table . ' WHERE ' . $col . ' = ' . $sourceId
-                        . ' AND ' . $idCol . ' < ' . $limits[$key] . ' LIMIT ' . $slice);
-                    $db->execute();
-                    $removed += (int) $db->getAffectedRows();
-                }
-                if ($removed === 0) {
-                    $done = true;
-                    break;
-                }
-            }
-
-            if ((microtime(true) - $start) >= $budgetSeconds) {
-                break;
+            if ($run['signature'] !== self::indexSourceSignature($source)) {
+                throw new \RuntimeException('Source settings changed during indexing. Start a new run.');
             }
         }
 
-        $result = [
-            'done'           => $done,
-            'chunk_boundary' => $chunkBoundary,
-            'page_boundary'  => $pageBoundary,
-            'pages'          => 0,
-            'chunks'         => 0,
-        ];
-
-        if ($done) {
-            $db->setQuery('SELECT COUNT(*) FROM ' . $tables['page'] . ' WHERE ' . $col . ' = ' . $sourceId);
-            $result['pages'] = (int) $db->loadResult();
-            $db->setQuery('SELECT COUNT(*) FROM ' . $tables['chunk'] . ' WHERE ' . $col . ' = ' . $sourceId);
-            $result['chunks'] = (int) $db->loadResult();
-
-            $update               = new \stdClass();
-            $update->id           = $sourceId;
-            $update->crawl_status = 'complete';
-            $update->last_crawled = Factory::getDate()->toSql();
-            $update->page_count   = $result['pages'];
-            $update->chunk_count  = $result['chunks'];
-            $update->crawl_error  = '';
-            $db->updateObject('#__seaichat_kb_sources', $update, 'id');
-        }
-
-        return $result;
+        return $run;
     }
 
-    /**
-     * Give up on a run: discard what it wrote and record why. The previous
-     * index is untouched and stays live.
-     */
-    public static function batchAbort(int $sourceId, string $message): void
+    private static function storeBatchRun($db, int $sourceId, array $run, array $changes = []): void
     {
-        $db = Factory::getContainer()->get('DatabaseDriver');
+        $run['updated'] = time();
+        $row = (object) ($changes + ['id' => $sourceId, 'reindex_run' => json_encode($run, JSON_THROW_ON_ERROR)]);
+        $db->updateObject('#__seaichat_kb_sources', $row, 'id');
+    }
 
-        try {
+    public static function batchStart(int $sourceId, string $runId, string $expectedType = ''): array
+    {
+        return self::withBatchTransaction($sourceId, $runId, static function ($db, $source) use ($sourceId, $runId, $expectedType): array {
+            $type = (string) $source->source_type;
+            if ($expectedType !== '' && $type !== $expectedType) {
+                throw new \RuntimeException('Unexpected knowledge base source type.');
+            }
+
+            $run = json_decode((string) ($source->reindex_run ?? ''), true);
+            if (($run['id'] ?? '') === $runId) {
+                $run = self::requireBatchRun($source, $runId);
+
+                return ['total' => $run['total'], 'type' => $type];
+            }
+            $signature = self::indexSourceSignature($source);
+            if (in_array($run['state'] ?? '', ['running', 'ready'], true)
+                && $run['updated'] >= time() - self::BATCH_IDLE_TIMEOUT && $run['signature'] === $signature) {
+                throw new \RuntimeException('An indexing run for this source is already active.');
+            }
+
+            if ($type === 'virtuemart') {
+                $productCols = array_keys($db->getTableColumns('#__virtuemart_products'));
+                $countQuery = self::vmProductIdQuery($db, $productCols)->select('COUNT(*)');
+            } else {
+                $countQuery = self::articleBaseQuery($db, $source)->select('COUNT(*)');
+            }
+            $db->setQuery($countQuery);
+            $total = (int) $db->loadResult();
+
             self::clearSourceRows($db, -$sourceId);
-        } catch (\Throwable $e) {
-        }
+            self::storeBatchRun($db, $sourceId, [
+                'id' => $runId,
+                'state' => 'running',
+                'signature' => $signature,
+                'total' => $total,
+                'cursor' => 0,
+                'scanned' => 0,
+                'pages' => 0,
+                'chunks' => 0,
+            ], ['crawl_status' => 'processing', 'crawl_error' => '']);
 
-        self::markSourceError($db, $sourceId, $message !== '' ? $message : 'Indexing was interrupted.');
+            return ['total' => $total, 'type' => $type];
+        });
     }
 
-    /**
-     * Run all steps in one go — for cron, the CLI and the non-AJAX buttons,
-     * which have no browser to drive the steps. Same code path as the batched
-     * run, so it gets the same transactions and the same safe swap.
-     */
+    public static function batchRun(int $sourceId, string $runId, int $cursor, float $budgetSeconds = 8.0, int $perQuery = 100): array
+    {
+        return self::withBatchTransaction($sourceId, $runId, static function ($db, $source) use ($sourceId, $runId, $cursor, $budgetSeconds, $perQuery): array {
+            $run = self::requireBatchRun($source, $runId);
+            if ($cursor > $run['cursor']) {
+                throw new \InvalidArgumentException('The indexing cursor is ahead of the stored progress.');
+            }
+
+            if ($run['state'] === 'running' && $cursor === $run['cursor']) {
+                $started = microtime(true);
+                do {
+                    $batch = $source->source_type === 'virtuemart'
+                        ? self::vmIndexBatch($db, $source, -$sourceId, $run['cursor'], $perQuery)
+                        : self::articleIndexBatch($db, $source, -$sourceId, $run['cursor'], $perQuery);
+                    $run['cursor'] = (int) $batch['cursor'];
+                    $run['scanned'] += (int) $batch['scanned'];
+                    $run['pages'] += (int) $batch['pages'];
+                    $run['chunks'] += (int) $batch['chunks'];
+                    if ((int) $batch['scanned'] < $perQuery) {
+                        $run['state'] = 'ready';
+                    }
+                } while ($run['state'] === 'running' && microtime(true) - $started < $budgetSeconds);
+
+                self::storeBatchRun($db, $sourceId, $run);
+            }
+
+            return ['cursor' => $run['cursor'], 'scanned' => $run['scanned'], 'done' => $run['state'] !== 'running'];
+        });
+    }
+
+    public static function batchFinish(int $sourceId, string $runId): array
+    {
+        return self::withBatchTransaction($sourceId, $runId, static function ($db, $source) use ($sourceId, $runId): array {
+            $run = self::requireBatchRun($source, $runId);
+            if ($run['state'] === 'complete') {
+                return ['done' => true, 'pages' => $run['pages'], 'chunks' => $run['chunks']];
+            }
+            if ($run['state'] !== 'ready') {
+                throw new \RuntimeException('The new index is still being prepared.');
+            }
+
+            foreach (['pages', 'chunks'] as $kind) {
+                $table = $db->quoteName('#__seaichat_kb_' . $kind);
+                $db->setQuery('SELECT COUNT(*) FROM ' . $table . ' WHERE ' . $db->quoteName('source_id') . ' = ' . (-$sourceId));
+                if ((int) $db->loadResult() !== $run[$kind]) {
+                    throw new \RuntimeException('The staged index is incomplete. Start a new run.');
+                }
+            }
+
+            self::replaceSourceIndexRows($db, $sourceId);
+            $run['state'] = 'complete';
+            self::storeBatchRun($db, $sourceId, $run, [
+                'crawl_status' => 'complete',
+                'last_crawled' => Factory::getDate()->toSql(),
+                'page_count' => $run['pages'],
+                'chunk_count' => $run['chunks'],
+                'crawl_error' => '',
+            ]);
+
+            return ['done' => true, 'pages' => $run['pages'], 'chunks' => $run['chunks']];
+        });
+    }
+
+    public static function batchAbort(int $sourceId, string $runId, string $message): void
+    {
+        self::withBatchTransaction($sourceId, $runId, static function ($db, $source) use ($sourceId, $runId, $message): array {
+            $run = json_decode((string) ($source->reindex_run ?? ''), true);
+            if (($run['id'] ?? '') === $runId && in_array($run['state'], ['running', 'ready'], true)) {
+                self::clearSourceRows($db, -$sourceId);
+                $run['state'] = 'aborted';
+                self::storeBatchRun($db, $sourceId, $run, [
+                    'crawl_status' => 'error',
+                    'crawl_error' => mb_substr($message !== '' ? $message : 'Indexing was interrupted.', 0, 500, 'UTF-8'),
+                ]);
+            }
+
+            return [];
+        });
+    }
+
+    /** Shared by cron, CLI and the one-request administrator buttons. */
     private static function runBatchedFull(int $sourceId, string $expectedType): array
     {
-        $db = Factory::getContainer()->get('DatabaseDriver');
-
-        // Validate before touching anything, so a wrong id or type is not
-        // recorded as an indexing error on some other source.
-        self::loadBatchSource($db, $sourceId, $expectedType);
+        $runId = bin2hex(random_bytes(16));
+        self::batchStart($sourceId, $runId, $expectedType);
 
         try {
-            self::batchStart($sourceId, $expectedType);
-
             $cursor = 0;
             do {
-                $run    = self::batchRun($sourceId, $cursor, 3600.0);
-                $cursor = (int) $run['cursor'];
-            } while (!$run['done']);
+                $progress = self::batchRun($sourceId, $runId, $cursor);
+                $cursor = $progress['cursor'];
+            } while (!$progress['done']);
 
-            $chunkBoundary = 0;
-            $pageBoundary  = 0;
-            do {
-                $finish        = self::batchFinish($sourceId, $chunkBoundary, $pageBoundary, 3600.0);
-                $chunkBoundary = (int) $finish['chunk_boundary'];
-                $pageBoundary  = (int) $finish['page_boundary'];
-            } while (!$finish['done']);
+            $result = self::batchFinish($sourceId, $runId);
 
-            return ['pages' => (int) $finish['pages'], 'chunks' => (int) $finish['chunks']];
+            return ['pages' => $result['pages'], 'chunks' => $result['chunks']];
         } catch (\Throwable $e) {
-            self::batchAbort($sourceId, $e->getMessage());
+            try {
+                self::batchAbort($sourceId, $runId, $e->getMessage());
+            } catch (\Throwable $abortError) {
+                LogHelper::add('Could not discard staged index: ' . $abortError->getMessage());
+            }
             throw $e;
         }
     }
+
 
     // ---------------------------------------------------------------------
     // Query analysis and ranking helpers for searchKnowledge()

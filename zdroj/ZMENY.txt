@@ -1,3 +1,10 @@
+SE AI Chatbot Local 3.9.2.5 (inovace)
+Pracovní verze z 10. prosince 2026.
+
+- Joomla Articles a VirtueMart ukládají průběh reindexace na serveru. Opakování dokončeného běhu vrátí stejný výsledek.
+- Website URL připraví nová data odděleně a při dočasné chybě zachová poslední úspěšný index.
+- Přepnutí indexu a uložení výsledku u těchto typů zdrojů probíhá společně v databázové transakci.
+
 SE AI Chatbot Local 3.9.2.4
 Pracovní verze z 10. prosince 2026. Základ SE AI Chatbot 3.9.2.
 

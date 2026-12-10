@@ -6,7 +6,7 @@
     <creationDate>2026-11-17</creationDate>
     <copyright>(C) 2026 SE Extensions. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later</license>
-    <version>3.9.2.4</version>
+    <version>3.9.2.5</version>
     <description>Automatically reindexes SE AI Chatbot knowledge base sources on a schedule triggered by page loads.</description>
     <files>
         <filename plugin="seaichat_cron">seaichat_cron.php</filename>

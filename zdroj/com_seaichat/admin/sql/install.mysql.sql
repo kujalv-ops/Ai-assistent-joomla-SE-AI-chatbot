@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS `#__seaichat_kb_sources` (
   `chunk_count` int(11) NOT NULL DEFAULT 0,
   `crawl_status` varchar(20) NOT NULL DEFAULT 'pending',
   `crawl_error` text NULL,
+  `reindex_run` text NULL DEFAULT NULL,
   `created` datetime NOT NULL,
   `ordering` int(11) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
