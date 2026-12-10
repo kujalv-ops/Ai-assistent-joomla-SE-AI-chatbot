@@ -1,0 +1,22 @@
+SE AI Chatbot Local 3.9.2.4
+Pracovní verze z 10. prosince 2026. Základ SE AI Chatbot 3.9.2.
+
+- Aktualizace zachovává uložené modely, typy zdrojů EDocman a parametry komponenty.
+- Instalátor odstranil plošný zásah do administrátorského menu.
+- Vybrané překlady z originálu 3.10.1 a čeština v editoru akčních tlačítek, formulářích a filtrech.
+
+SE AI Chatbot Local 3.9.2.3
+Pracovní verze z 3. prosince 2026, vychází ze SE AI Chatbot 3.9.2.
+Původní kód (C) 2026 SE Extensions. GNU GPL v2 nebo novější.
+Licenční text je v souboru LICENSE.txt uvnitř komponenty a modulu.
+
+- Funkce původního plánu Pro jsou dostupné v samostatné verzi.
+- Aktivační a aktualizační služby SE24MEDIA byly odebrány.
+- Přidaný poskytovatel OpenAI-compatible má vlastní adresu, model a API klíč.
+- Test připojení používá provozní implementaci AI klienta.
+- Nastavení návrhů dotazů se předává také vloženému modulu.
+- Nabídka OpenAI obsahuje GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol a GPT-6.2 Astra.
+- Volitelné pole OpenAI Model ID přijímá přesný identifikátor dalšího modelu.
+- Bezpečné vykreslování odkazů a textů, kontrola vlastníka konverzace a potvrzení souhlasu na serveru.
+- Indexace URL ověřuje veřejnou síťovou adresu každého požadavku včetně přesměrování.
+- Česká jazyková sada doplňuje systémové hlášky, limity a historii chatu.

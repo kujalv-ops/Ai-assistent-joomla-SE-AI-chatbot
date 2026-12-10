@@ -1,0 +1,8 @@
+*.zip
+.env
+.env.*
+!.env.example
+configuration.php
+auth.json
+*.pem
+*.key

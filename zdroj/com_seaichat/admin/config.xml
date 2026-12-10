@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified 2026-12-03 for SE AI Chatbot Local. -->
+<config>
+    <fieldset name="aichat_general" label="COM_SEAICHAT_CONFIG_AICHAT" description="COM_SEAICHAT_CONFIG_AICHAT_DESC">
+        <field name="aichat_enabled" type="radio" label="COM_SEAICHAT_CONFIG_AICHAT_ENABLED" default="0" class="btn-group btn-group-yesno">
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+        </field>
+        <field
+            name="aichat_menu_items"
+            type="text"
+            label="COM_SEAICHAT_CONFIG_AICHAT_MENU_ITEMS"
+            description="COM_SEAICHAT_CONFIG_AICHAT_MENU_ITEMS_DESC"
+            default=""
+            size="60"
+            hint="Comma-separated menu item IDs, or leave empty for all pages"
+        />
+        <field name="aichat_api_key" type="text" label="COM_SEAICHAT_CONFIG_AICHAT_API_KEY" size="60" hint="Your API key" filter="raw" />
+        <field name="aichat_provider" type="list" label="COM_SEAICHAT_CONFIG_AICHAT_PROVIDER" default="anthropic">
+            <option value="anthropic">Anthropic (Claude)</option>
+            <option value="openai">OpenAI (GPT)</option>
+            <option value="openai_compatible">OpenAI-compatible</option>
+            <option value="gemini">Google (Gemini)</option>
+            <option value="deepseek">DeepSeek</option>
+        </field>
+        <field name="aichat_compatible_endpoint" type="url" label="Chat Completions URL" showon="aichat_provider:openai_compatible" filter="url" />
+        <field name="aichat_compatible_model" type="text" label="Model ID" showon="aichat_provider:openai_compatible" filter="string" />
+        <field name="aichat_model" type="list" label="COM_SEAICHAT_CONFIG_AICHAT_MODEL" default="claude-sonnet-5" showon="aichat_provider:anthropic">
+            <option value="claude-fable-5">Claude Fable 5 (Top Tier)</option>
+            <option value="claude-opus-4-8">Claude Opus 4.8</option>
+            <option value="claude-sonnet-5">Claude Sonnet 5</option>
+            <option value="claude-sonnet-4-6">Claude Sonnet 4.6</option>
+            <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5</option>
+        </field>
+        <field name="aichat_model_openai" type="list" label="COM_SEAICHAT_CONFIG_AICHAT_MODEL" default="gpt-5.4-mini" showon="aichat_provider:openai">
+            <option value="gpt-6-luna">GPT-6 Luna</option>
+            <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
+            <option value="gpt-6.2-sol">GPT-6.2 Sol</option>
+            <option value="gpt-6.2-astra">GPT-6.2 Astra</option>
+            <option value="gpt-5.6-sol">GPT-5.6 Sol</option>
+            <option value="gpt-5.6-terra">GPT-5.6 Terra</option>
+            <option value="gpt-5.6-luna">GPT-5.6 Luna</option>
+            <option value="gpt-5.5">GPT-5.5</option>
+            <option value="gpt-5.4">GPT-5.4</option>
+            <option value="gpt-5.4-mini">GPT-5.4 Mini</option>
+            <option value="gpt-5.4-nano">GPT-5.4 Nano</option>
+        </field>
+        <field name="aichat_model_openai_id" type="text" label="OpenAI model ID" description="Optional. Overrides the OpenAI model selected above." maxlength="200" filter="string" showon="aichat_provider:openai" />
+        <field name="aichat_model_gemini" type="list" label="COM_SEAICHAT_CONFIG_AICHAT_MODEL" default="gemini-3.5-flash" showon="aichat_provider:gemini">
+            <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Preview)</option>
+            <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+            <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+            <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite</option>
+        </field>
+        <field name="aichat_model_deepseek" type="list" label="COM_SEAICHAT_CONFIG_AICHAT_MODEL" default="deepseek-v4-flash" showon="aichat_provider:deepseek">
+            <option value="deepseek-v4-flash">DeepSeek V4 Flash</option>
+            <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+        </field>
+        <field name="aichat_max_messages" type="number" label="COM_SEAICHAT_CONFIG_AICHAT_MAX_MESSAGES" description="COM_SEAICHAT_CONFIG_AICHAT_MAX_MESSAGES_DESC" default="10" min="2" max="50" />
+        <field name="aichat_max_tokens" type="number" label="COM_SEAICHAT_CONFIG_AICHAT_MAX_TOKENS" description="COM_SEAICHAT_CONFIG_AICHAT_MAX_TOKENS_DESC" default="2000" min="256" max="8000" />
+        <field name="aichat_system_prompt" type="textarea" label="COM_SEAICHAT_CONFIG_AICHAT_SYSTEM_PROMPT" default="You are a helpful AI assistant. Answer questions based on the provided documentation. If you cannot find the answer, say so honestly. Be concise, friendly and professional." rows="6" cols="80" filter="raw" />
+        <field name="aichat_welcome_message" type="text" label="COM_SEAICHAT_CONFIG_AICHAT_WELCOME" default="Hi! I'm your AI assistant. Ask me anything — I've read all the documentation!" size="80" />
+        <field name="aichat_widget_position" type="list" label="COM_SEAICHAT_CONFIG_AICHAT_POSITION" default="bottom-right">
+            <option value="bottom-right">Bottom Right</option>
+            <option value="bottom-left">Bottom Left</option>
+        </field>
+        <field name="aichat_primary_color" type="text" label="COM_SEAICHAT_CONFIG_AICHAT_COLOR" default="#2E486B" maxlength="7" hint="#2E486B" />
+        <field
+            name="aichat_contact_url"
+            type="text"
+            label="COM_SEAICHAT_CONFIG_CONTACT_URL"
+            description="COM_SEAICHAT_CONFIG_CONTACT_URL_DESC"
+            default=""
+            size="60"
+            hint="https://yoursite.com/contact-us"
+        />
+        <field
+            name="aichat_contact_text"
+            type="text"
+            label="COM_SEAICHAT_CONFIG_CONTACT_TEXT"
+            description="COM_SEAICHAT_CONFIG_CONTACT_TEXT_DESC"
+            default="Contact Support"
+            size="40"
+        />
+        <field
+            name="aichat_contact_target"
+            type="list"
+            label="COM_SEAICHAT_CONFIG_CONTACT_TARGET"
+            default="_blank"
+        >
+            <option value="_blank">New Window</option>
+            <option value="_self">Same Window</option>
+        </field>
+        <field
+            name="aichat_fullpage_enabled"
+            type="radio"
+            label="COM_SEAICHAT_CONFIG_FULLPAGE_ENABLED"
+            description="COM_SEAICHAT_CONFIG_FULLPAGE_ENABLED_DESC"
+            default="0"
+            class="btn-group btn-group-yesno"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+        </field>
+        <field
+            name="aichat_fullpage_url"
+            type="text"
+            label="COM_SEAICHAT_CONFIG_FULLPAGE_URL"
+            description="COM_SEAICHAT_CONFIG_FULLPAGE_URL_DESC"
+            default=""
+            size="60"
+            hint="/chatbot-with-history"
+            showon="aichat_fullpage_enabled:1"
+        />
+        <field
+            name="aichat_fullpage_text"
+            type="text"
+            label="COM_SEAICHAT_CONFIG_FULLPAGE_TEXT"
+            description="COM_SEAICHAT_CONFIG_FULLPAGE_TEXT_DESC"
+            default="Open full page"
+            size="40"
+            showon="aichat_fullpage_enabled:1"
+        />
+        <field
+            name="aichat_cron_token"
+            type="text"
+            label="COM_SEAICHAT_CONFIG_CRON_TOKEN"
+            description="COM_SEAICHAT_CONFIG_CRON_TOKEN_DESC"
+            default=""
+            size="60"
+            hint="A long random secret string"
+        />
+        <field
+            name="aichat_pseudocron_enabled"
+            type="radio"
+            label="COM_SEAICHAT_CONFIG_PSEUDOCRON_ENABLED"
+            default="0"
+            class="btn-group btn-group-yesno"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+        </field>
+        <field
+            name="aichat_pseudocron_interval"
+            type="number"
+            label="COM_SEAICHAT_CONFIG_PSEUDOCRON_INTERVAL"
+            default="24"
+            min="1"
+            max="168"
+            showon="aichat_pseudocron_enabled:1"
+        />
+        <field
+            name="aichat_pseudocron_last_run"
+            type="hidden"
+            default="0"
+        />
+        <!-- v3.8.0: Google service account key for Google Docs & Sheets
+             sources. Managed from SE AI Chatbot → Settings → Advanced; declared
+             here so saving Joomla's Options screen doesn't discard it. -->
+        <field
+            name="aichat_google_sa_json"
+            type="hidden"
+            default=""
+            filter="raw"
+        />
+    </fieldset>
+</config>

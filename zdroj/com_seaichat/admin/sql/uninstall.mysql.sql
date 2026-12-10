@@ -1,0 +1,18 @@
+-- ============================================================
+-- com_seaichat uninstall SQL
+--
+-- IMPORTANT: the knowledge base, chat logs and CTA tables are
+-- INTENTIONALLY NOT dropped on uninstall. This prevents an
+-- uninstall — or a failed-install rollback — from ever destroying
+-- the customer's indexed content (which is expensive to rebuild).
+--
+-- The data is preserved and automatically re-adopted on the next
+-- install, because all tables are created with CREATE TABLE IF NOT
+-- EXISTS. To deliberately remove all stored data, drop the
+-- #__seaichat_* tables manually (or use the dedicated purge action
+-- in the component admin, if installed).
+--
+-- Previous versions dropped these tables here:
+--   #__seaichat_ctas, #__seaichat_chat_sessions,
+--   #__seaichat_kb_chunks, #__seaichat_kb_pages, #__seaichat_kb_sources
+-- ============================================================

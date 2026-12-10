@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Localized 2026-12-10 for SE AI Chatbot Local, using upstream 3.10.1 strings. -->
+<form>
+    <fieldset name="details">
+        <field
+            name="id"
+            type="hidden"
+        />
+        <field
+            name="title"
+            type="text"
+            label="COM_SEAICHAT_CTA_FIELD_TITLE"
+            description="COM_SEAICHAT_CTA_FIELD_TITLE_DESC"
+            required="true"
+            maxlength="255"
+            hint="COM_SEAICHAT_HINT_CTA_TITLE"
+        />
+        <field
+            name="keywords"
+            type="text"
+            label="COM_SEAICHAT_CTA_FIELD_KEYWORDS"
+            description="COM_SEAICHAT_CTA_FIELD_KEYWORDS_DESC"
+            required="true"
+            maxlength="1000"
+            hint="COM_SEAICHAT_HINT_CTA_KEYWORDS"
+        />
+        <field
+            name="button_label"
+            type="text"
+            label="COM_SEAICHAT_CTA_FIELD_BUTTON_LABEL"
+            description="COM_SEAICHAT_CTA_FIELD_BUTTON_LABEL_DESC"
+            required="true"
+            maxlength="255"
+            hint="COM_SEAICHAT_HINT_CTA_BUTTON"
+        />
+        <field
+            name="button_url"
+            type="text"
+            label="COM_SEAICHAT_CTA_FIELD_BUTTON_URL"
+            description="COM_SEAICHAT_CTA_FIELD_BUTTON_URL_DESC"
+            required="true"
+            maxlength="1000"
+            hint="/support/tickets or https://example.com/tickets"
+            filter="raw"
+        />
+        <field
+            name="button_icon"
+            type="text"
+            label="COM_SEAICHAT_CTA_FIELD_BUTTON_ICON"
+            description="COM_SEAICHAT_CTA_FIELD_BUTTON_ICON_DESC"
+            maxlength="100"
+            hint="fa-ticket"
+            default="fa-arrow-up-right-from-square"
+        />
+        <field
+            name="button_target"
+            type="list"
+            label="COM_SEAICHAT_CTA_FIELD_BUTTON_TARGET"
+            default="_self"
+        >
+            <option value="_self">COM_SEAICHAT_OPT_SAME_WINDOW</option>
+            <option value="_blank">COM_SEAICHAT_OPT_NEW_WINDOW</option>
+        </field>
+        <!-- v3.9.0: which language this applies to; * = all languages. -->
+        <field
+            name="language"
+            type="contentlanguage"
+            label="JGRID_HEADING_LANGUAGE"
+            default="*"
+        >
+            <option value="*">JALL</option>
+        </field>
+        <field
+            name="published"
+            type="list"
+            label="JSTATUS"
+            default="1"
+        >
+            <option value="1">JPUBLISHED</option>
+            <option value="0">JUNPUBLISHED</option>
+        </field>
+        <field
+            name="ordering"
+            type="number"
+            label="JFIELD_ORDERING_LABEL"
+            default="0"
+            min="0"
+        />
+    </fieldset>
+</form>

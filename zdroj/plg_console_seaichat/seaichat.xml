@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified 2026-12-03 and 2026-12-10 for SE AI Chatbot Local. -->
+<extension type="plugin" group="console" method="upgrade">
+    <name>plg_console_seaichat</name>
+    <author>SE Extensions</author>
+    <creationDate>2026-11-17</creationDate>
+    <copyright>(C) 2026 SE Extensions. All rights reserved.</copyright>
+    <license>GNU General Public License version 2 or later</license>
+    <authorEmail>support@se-extensions.com</authorEmail>
+    <authorUrl>https://www.se-extensions.com</authorUrl>
+    <version>3.9.2.4</version>
+    <description>PLG_CONSOLE_SEAICHAT_XML_DESCRIPTION</description>
+    <namespace path="src">SolarEclipse\Plugin\Console\SeAiChat</namespace>
+    <files>
+        <folder plugin="seaichat">services</folder>
+        <folder>src</folder>
+    </files>
+    <languages folder="language">
+        <language tag="en-GB">en-GB/plg_console_seaichat.ini</language>
+        <language tag="en-GB">en-GB/plg_console_seaichat.sys.ini</language>
+    </languages>
+</extension>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified 2026-12-03 and 2026-12-10 for SE AI Chatbot Local. -->
+<extension type="plugin" group="system" method="upgrade">
+    <name>System - SE AI Chatbot Reindex Cron</name>
+    <author>SE Extensions</author>
+    <creationDate>2026-11-17</creationDate>
+    <copyright>(C) 2026 SE Extensions. All rights reserved.</copyright>
+    <license>GNU General Public License version 2 or later</license>
+    <version>3.9.2.4</version>
+    <description>Automatically reindexes SE AI Chatbot knowledge base sources on a schedule triggered by page loads.</description>
+    <files>
+        <filename plugin="seaichat_cron">seaichat_cron.php</filename>
+    </files>
+    <config>
+        <fields name="params">
+            <fieldset name="basic">
+                <field
+                    name="enabled"
+                    type="radio"
+                    label="Enabled"
+                    default="1"
+                    class="btn-group btn-group-yesno"
+                >
+                    <option value="1">JYES</option>
+                    <option value="0">JNO</option>
+                </field>
+                <field
+                    name="trigger_on"
+                    type="list"
+                    label="Trigger On"
+                    default="both"
+                    description="Which page loads trigger the reindex check."
+                >
+                    <option value="both">Site and Admin</option>
+                    <option value="site">Site only</option>
+                    <option value="admin">Admin only</option>
+                </field>
+            </fieldset>
+        </fields>
+    </config>
+</extension>

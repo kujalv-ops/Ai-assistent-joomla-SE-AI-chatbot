@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Localized 2026-12-10 for SE AI Chatbot Local, using upstream 3.10.1 strings. -->
+<form>
+    <fieldset name="details">
+        <field
+            name="id"
+            type="hidden"
+        />
+        <field
+            name="title"
+            type="text"
+            label="COM_SEAICHAT_FIELD_TITLE"
+            required="true"
+            maxlength="255"
+            hint="COM_SEAICHAT_HINT_KB_TITLE"
+        />
+        <field
+            name="source_type"
+            type="list"
+            label="COM_SEAICHAT_FIELD_SOURCE_TYPE"
+            default="url"
+        >
+            <option value="url">COM_SEAICHAT_SOURCE_TYPE_URL</option>
+            <option value="text">COM_SEAICHAT_SOURCE_TYPE_TEXT</option>
+            <option value="articles">COM_SEAICHAT_SOURCE_TYPE_ARTICLES</option>
+            <option value="sppb">COM_SEAICHAT_SOURCE_TYPE_SPPB</option>
+            <option value="docman">COM_SEAICHAT_SOURCE_TYPE_DOCMAN</option>
+            <option value="edocman">COM_SEAICHAT_SOURCE_TYPE_EDOCMAN</option>
+            <option value="rsfiles">COM_SEAICHAT_SOURCE_TYPE_RSFILES</option>
+            <option value="zoo">COM_SEAICHAT_SOURCE_TYPE_ZOO</option>
+            <option value="mtree">COM_SEAICHAT_SOURCE_TYPE_MTREE</option>
+            <option value="hikashop">COM_SEAICHAT_SOURCE_TYPE_HIKASHOP</option>
+            <option value="virtuemart">COM_SEAICHAT_SOURCE_TYPE_VIRTUEMART</option>
+            <option value="gdocs">COM_SEAICHAT_SOURCE_TYPE_GDOCS</option>
+        </field>
+        <field
+            name="url"
+            type="url"
+            label="COM_SEAICHAT_FIELD_URL"
+            description="COM_SEAICHAT_FIELD_URL_DESC"
+            maxlength="1000"
+            hint="https://docs.yoursite.com"
+            showon="source_type:url"
+        />
+        <field
+            name="content"
+            type="textarea"
+            label="COM_SEAICHAT_FIELD_KB_CONTENT"
+            description="COM_SEAICHAT_FIELD_KB_CONTENT_DESC"
+            rows="20"
+            cols="80"
+            filter="raw"
+            showon="source_type:text"
+        />
+        <field
+            name="categories"
+            type="text"
+            label="COM_SEAICHAT_FIELD_CATEGORIES"
+            description="COM_SEAICHAT_FIELD_CATEGORIES_DESC"
+            default=""
+            hint="COM_SEAICHAT_HINT_KB_CATS"
+            showon="source_type:articles,hikashop,virtuemart"
+        />
+        <field
+            name="published"
+            type="list"
+            label="JSTATUS"
+            default="1"
+        >
+            <option value="1">JPUBLISHED</option>
+            <option value="0">JUNPUBLISHED</option>
+        </field>
+        <!-- v3.9.0: which language this applies to; * = all languages. -->
+        <field
+            name="language"
+            type="contentlanguage"
+            label="JGRID_HEADING_LANGUAGE"
+            default="*"
+        >
+            <option value="*">JALL</option>
+        </field>
+        <field
+            name="access"
+            type="number"
+            label="COM_SEAICHAT_LABEL_VISIBILITY"
+            default="0"
+            min="0"
+            max="1"
+        />
+        <field
+            name="ordering"
+            type="number"
+            label="JFIELD_ORDERING_LABEL"
+            default="0"
+            min="0"
+        />
+    </fieldset>
+    <fields name="params">
+        <fieldset name="params">
+            <!-- Mosets Tree options (v3.7.0). Rendered as custom toggles in
+                 tmpl/kbsource/edit.php; declared here so Joomla's form
+                 filter keeps them on save. -->
+            <field name="mtree_include_contact" type="hidden" default="0" filter="integer" />
+            <field name="mtree_include_subcats" type="hidden" default="1" filter="integer" />
+            <!-- Google Docs & Sheets options (v3.8.0). Rendered custom in
+                 tmpl/kbsource/edit.php; the links are validated by
+                 GoogleDocsHelper::parseUrlList() when the source is processed. -->
+            <field name="gdocs_auth" type="hidden" default="public" filter="word" />
+            <field name="gdocs_urls" type="hidden" default="" filter="raw" />
+            <field name="gdocs_show_links" type="hidden" default="1" filter="integer" />
+        </fieldset>
+    </fields>
+</form>
